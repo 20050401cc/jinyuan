@@ -1,17 +1,17 @@
 # 烬渊 · Steam 上架交付说明
 
-这是 **1.5.0 Windows x64** 本地候选构建的交付说明。它不代表已上传、已通过 Valve 审核或已发布。最终验证记录见 `desktop/dist/steam-handoff/HANDOFF.md`。
+这是 **1.6.0 Windows x64** 本地候选构建的交付说明。它不代表已上传、已通过 Valve 审核或已发布。`desktop/dist/steam-handoff/` 里的 HANDOFF 验收记录和截图属于 1.5.0，尚未按 1.6.0 更新。
 
 ## 一、交付物
 
 | 位置 | 内容 |
 | --- | --- |
-| `desktop/dist/steam-1.5.0/Jinyuan-win32-x64/` | **Windows x64 游戏本体**；此目录是 SteamPipe ContentRoot，启动项是相对路径 `Jinyuan.exe`。 |
-| `desktop/dist/steam-1.5.0/Jinyuan-1.5.0-win-x64.zip` | 同一 depot 的离线分发包。先解压整个 ZIP，SteamPipe 指向解压后的目录，不直接上传 ZIP。 |
-| `desktop/dist/steam-1.5.0/SHA256SUMS.txt` | ZIP、单文件以及 depot 内每个文件的 SHA-256 校验。 |
-| `desktop/dist/steam-1.5.0/烬渊.html` | 本次构建的单文件网页版，和桌面包内嵌版本一致；不额外加入 depot。 |
+| `desktop/dist/local-1.6.0-r2/Jinyuan-win32-x64/` | **Windows x64 游戏本体**；此目录是 SteamPipe ContentRoot，启动项是相对路径 `Jinyuan.exe`。 |
+| `desktop/dist/local-1.6.0-r2/Jinyuan-1.6.0-win-x64.zip` | 同一 depot 的离线分发包。先解压整个 ZIP，SteamPipe 指向解压后的目录，不直接上传 ZIP。 |
+| `desktop/dist/local-1.6.0-r2/SHA256SUMS.txt` | ZIP、单文件以及 depot 内每个文件的 SHA-256 校验。 |
+| `desktop/dist/local-1.6.0-r2/烬渊.html` | 本次构建的单文件网页版，和桌面包内嵌版本一致；不额外加入 depot。 |
 | `steam/store/` | 商店与库图形候选素材，需要在 Steamworks 分别上传、预览。 |
-| `desktop/dist/steam-handoff/screenshots/` | 本轮候选实机截图，不属于 depot；不要把旧版本或剧情过场当作规定数量的游戏玩法截图。 |
+| `desktop/dist/steam-handoff/screenshots/` | 1.5.0 实机截图（1.6.0 需重拍），不属于 depot；不要把旧版本或剧情过场当作规定数量的游戏玩法截图。 |
 | `steam/achievements/` | 16 个游戏内成就的资源及 API 表。当前包不声明 Steam 成就。 |
 | `steam/sdk/app_build.vdf` | SteamPipe 预览模板，AppID / DepotID 未填写，预览开启，不设置自动上线。 |
 | `assets/fonts/` | 内嵌字体（思源黑体、马善政楷书、霞鹜文楷，均为 SIL OFL 1.1，可商用；霞鹜文楷裁剪后改名 JY Kai，遵守其保留字体名条款）及授权文本。 |
@@ -25,7 +25,7 @@ npm run pack
 ```
 
 ```bash
-npm run pack -- steam-1.5.0-rebuild
+npm run pack -- steam-1.6.0-rebuild
 ```
 
 ```bash

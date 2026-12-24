@@ -4,7 +4,7 @@
 
 ## 怎么玩
 
-- **Windows 桌面版**：运行 `desktop/dist/Jinyuan-win32-x64/Jinyuan.exe`（打包方法和 Steam 上架见 [STEAM.md](STEAM.md)）。
+- **Windows 桌面版**：运行 `desktop/dist/local-1.6.0-r2/Jinyuan-win32-x64/Jinyuan.exe`（打包方法和 Steam 上架见 [STEAM.md](STEAM.md)）。
 
 - 在主菜单左侧选「电脑端」「手机端」或「手柄」，选好难度后点「开始远征」。按键提示会随设备切换，进入游戏后也能在暂停菜单的设置里调整。
 - **本机**：双击 `烬渊.html`（或 `index.html`），用 Chrome / Edge / Firefox 打开。
