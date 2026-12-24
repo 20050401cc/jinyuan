@@ -21,6 +21,12 @@
     { id: 'thorns', glyph: '棘', color: '#8fb7ff', name: '反击脉冲', desc: '受伤时向四周释放一圈子弹', once: true, apply: p => { p.stats.thorns = true; } },
     { id: 'greed', glyph: '财', color: '#ffd86b', name: '拾荒者', desc: '获得的金币 +50%', apply: p => { p.stats.goldMul += 0.5; } },
     { id: 'thrift', glyph: '省', color: '#a4ff7a', name: '节能回路', desc: '武器能量消耗 -25%', apply: p => { p.stats.costMul *= 0.75; } },
+    { id: 'resonance', glyph: '鸣', color: '#bcadff', name: '回音符', desc: '主动技能冷却缩短 20%', apply: p => { p.stats.skillRate *= 1.25; } },
+    { id: 'amplify', glyph: '耀', color: '#fff590', name: '星火共鸣', desc: '技能伤害 +35%', apply: p => { p.stats.skillPower *= 1.35; } },
+    { id: 'bulwark', glyph: '守', color: '#a9ceff', name: '护身符', desc: '释放主动技能时回复 12 点护盾', apply: p => { p.stats.skillShield += 12; } },
+    { id: 'renew', glyph: '泉', color: '#8fffdb', name: '灵泉', desc: '每秒额外回复 3 点能量', apply: p => { p.stats.regen += 3; } },
+    { id: 'trail', glyph: '焰', color: '#ff803a', name: '踏火', desc: '闪避时在起点释放火环，造成 14 点伤害并点燃敌人', once: true, tag: 1, apply: p => { p.stats.dashBurst = true; } },
+    { id: 'harvest', glyph: '收', color: '#da86ff', name: '收魂', desc: '每击败一名小怪，主动技能剩余冷却减少 0.6 秒', once: true, tag: 1, apply: p => { p.stats.killSkill = 0.6; } },
     // ---- 机制型增益：改变攻击方式，可以互相联动 ----
     { id: 'burn', glyph: '灼', color: '#ff8a3a', tag: 1, name: '灼烧弹头', desc: '命中使敌人燃烧 3 秒，每秒受到 8 点伤害（可叠加）', apply: p => { p.stats.burn += 1; } },
     { id: 'blast', glyph: '爆', color: '#ffb347', tag: 1, once: true, name: '余烬爆裂', desc: '燃烧中的敌人死亡时爆炸，并点燃周围的敌人', apply: p => { p.stats.burnBlast = true; if (!p.stats.burn) p.stats.burn = 1; } },
@@ -35,7 +41,7 @@
   const has = id => G.game.perksTaken.some(k => k.id === id);
   function weight(k) {
     const p = G.game.player, ws = p ? p.weapons.filter(Boolean).map(G.weaponShape) : [];
-    const melee = ws.indexOf('blade') >= 0, proj = ws.some(id => !G.WEAPONS[id].kind);
+    const melee = ws.some(id => G.WEAPONS[id].kind === 'melee'), proj = ws.some(id => !G.WEAPONS[id].kind);
     let w = k.tag ? 1.1 : 1;
     if (k.id === 'blast') w *= has('burn') ? 3 : 0.6;
     if (k.id === 'burn' && (has('blast') || has('burn'))) w *= 1.8;
@@ -51,7 +57,8 @@
   }
   G.rollPerks = function (n) {
     const taken = G.game.perksTaken;
-    const pool = G.PERKS.filter(k => !(k.once && taken.indexOf(k) >= 0)).map(k => ({ k, w: weight(k) }));
+    const support = ['wind', 'guard'].includes(G.game.player.skill);
+    const pool = G.PERKS.filter(k => !(k.once && taken.includes(k)) && !(support && k.id === 'amplify')).map(k => ({ k, w: weight(k) }));
     const out = [];
     while (out.length < n && pool.length) {
       let r = Math.random() * pool.reduce((a, o) => a + o.w, 0), i = 0;
@@ -70,10 +77,21 @@
     return { id: 'evo_' + e.to, glyph: '进', color: to.color, tag: 2, evo: e, name: to.name, desc: to.desc,
       apply: p => { const i = p.weapons.indexOf(e.from); if (i >= 0) { p.weapons[i] = e.to; p.cur = i; G.ach.ev('weapon', e.to); } } };
   }
+  // 待选的进化牌用稳定 ID 存档，读档时重建卡片逻辑。
+  G.perkFromId = function (id) {
+    const evo = G.EVOLUTIONS.find(e => 'evo_' + e.to === id);
+    return evo ? evoCard(evo) : G.PERKS.find(k => k.id === id);
+  };
   G.applyPerk = function (perk) {
     const g = G.game;
     perk.apply(g.player);
-    if (perk.evo) { G.sfx('phase'); g.shake = 8; G.burst(g.player.x, g.player.y, perk.color, 40, 300, 0.7, 4); return; }
+    if (perk.evo) {
+      G.sfx('evolve');
+      if (g.perkMode === 'floor') g.player.evoColor = perk.color;
+      else { g.shake = 8; G.fx.seal(g.player.x, g.player.y, perk.color, 112); }
+      return;
+    }
+    if (g.state === 'play' || g.perkMode === 'elite') G.fx.seal(g.player.x, g.player.y, perk.color, 54);
     g.perksTaken.push(perk);
     G.ach.ev('perk');
   };
@@ -86,15 +104,21 @@
     if (evo && g.perkMode !== 'start') g.perkChoices[1] = evoCard(evo);
     g.state = 'perk';
     g.stateT = 0;
+    G.save.write();
   };
   G.choosePerk = function (i) {
     const g = G.game, perk = g.perkChoices[i];
-    if (!perk) return;
+    if (g.state !== 'perk' || !perk) return;
     G.applyPerk(perk);
-    G.sfx('perk');
-    if (g.perkMode !== 'floor') { g.state = 'play'; g.stateT = 0; G.input.down = false; G.save.timer = 0.5; return; }
+    if (!perk.evo) G.sfx('perk');
+    const nextFloor = g.perkMode === 'floor';
+    g.perkChoices = [];
+    g.state = 'play'; g.stateT = 0; G.input.down = false;
+    if (!nextFloor) { G.save.write(); return; }
     const cleared = g.floor;
     G.startFloor(g.floor + 1);
+    // 进入幕间前已生成新楼层，退出后应从新楼层继续，而不是再次击败守护者。
+    G.save.write();
     // 层间幕间剧情，播完（或跳过）后从新楼层的标题卡开始
     G.playStory('ch' + cleared, () => {
       g.state = 'play'; g.stateT = 0; g.fade = 1;

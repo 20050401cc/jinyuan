@@ -1,9 +1,10 @@
 "AppBuild"
 {
 	"AppID" "替换为你的AppID"
-	"Desc" "Jinyuan 1.0.0"
-	"ContentRoot" "..\..\desktop\dist\Jinyuan-win32-x64\"
+	"Desc" "Jinyuan 1.6.0 Windows x64 RC"
+	"ContentRoot" "../../desktop/dist/local-1.6.0-r2/Jinyuan-win32-x64/"
 	"BuildOutput" "output\"
+	"Preview" "1"
 	"SetLive" ""
 	"Depots"
 	{
@@ -16,6 +17,7 @@
 				"recursive" "1"
 			}
 			"FileExclusion" "steam_appid.txt"
+			"FileExclusion" "steam_appid.example.txt"
 		}
 	}
 }

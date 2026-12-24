@@ -18,11 +18,12 @@
     dungeon: null, player: null, room: null, active: null, boss: null,
     enemies: [], bullets: [], ebullets: [], pickups: [], items: [], particles: [], texts: [], effects: [], stains: [], fade: 0,
     cam: { x: 0, y: 0 }, shake: 0, banner: null, winT: -1, cine: null, sub: null, floorCard: null, slow: null, flash: 0, dying: 0,
-    runTime: 0, kills: 0, goldTotal: 0, dmgTaken: 0, dmgDealt: 0, perkChoices: [], perksTaken: []
+    runTime: 0, kills: 0, goldTotal: 0, dmgTaken: 0, dmgDealt: 0, perkChoices: [], perksTaken: [], resultRecorded: false
   };
 
   G.startFloor = function (n) {
     g.floor = n;
+    G.audio.stopBeam();
     g.dmgMul = (1 + 0.2 * (n - 1)) * G.diff().dmg;
     g.enemies.length = g.bullets.length = g.ebullets.length = 0;
     g.pickups.length = g.items.length = g.particles.length = g.texts.length = g.effects.length = g.stains.length = 0;
@@ -33,6 +34,7 @@
     const p = g.player, st = g.dungeon.start;
     p.x = st.cx; p.y = st.cy;
     p.shield = p.maxShield; p.dashT = 0; p.invuln = 1.4; p.beam = null; p.near = null; p.dropT = 0.85;
+    p.hitT = p.hurtFlash = p.beatT = p.muzzle = p.castT = p.swapT = p.swingT = p.landT = 0;
     g.room = st;
     G.stockRooms();
     g.cam.x = p.x - G.W / 2; g.cam.y = p.y - G.H / 2;
@@ -48,14 +50,16 @@
   };
   function startRun() {
     G.save.clear();
+    g.resultRecorded = false;
     g.diff = G.DIFFS[G.settings.difficulty] ? G.settings.difficulty : 'easy';
-    g.player = G.createPlayer();
+    g.player = G.makeAdventurer(G.settings);
     const D = G.diff(), pl = g.player;
     pl.maxHp += D.php; pl.hp = pl.maxHp; pl.stats.goldMul *= D.gold; pl.stats.shieldDelay *= D.shield;
     g.runTime = 0; g.kills = 0; g.goldTotal = 0; g.dmgTaken = 0; g.dmgDealt = 0;
     g.perksTaken = []; g.perkChoices = [];
     G.startFloor(1);
-    G.ach.ev('weapon', 'pistol');
+    G.ach.ev('weapon', pl.weapons[0]);
+    if (pl.weapons[1]) G.ach.ev('weapon', pl.weapons[1]);
     g.state = 'play'; g.stateT = 0;
     G.input.down = false;
     G.transIn(0.5);
@@ -63,13 +67,22 @@
     G.openPerkChoice('start');
   }
 
+  // 胜负一旦确定就写入战绩，关闭窗口不必等演出播完。
+  function recordResult(win) {
+    if (g.resultRecorded) return;
+    g.resultRecorded = true;
+    G.save.clear();
+    G.save.record(win, g.floor);
+    G.ach.ev(win ? 'win' : 'death');
+  }
+
   // 倒下时先慢动作 1.3 秒，再进入结算
   G.endRun = function (win) {
-    if (g.state !== 'play' || g.dying > 0) return;
+    if (g.state !== 'play' || g.dying > 0 || (!win && g.winT > 0)) return;
     if (!win) {
       g.dying = 1.3; g.slow = { t: 1.3, k: 0.28 }; g.banner = null; g.sub = null;
-      G.save.clear();
-      G.rumble(1, 1, 450); G.sfx('hurt');
+      recordResult(false);
+      G.rumble(1, 1, 450); G.audio.stopBeam();
       g.player.invuln = 99;
       return;
     }
@@ -78,13 +91,11 @@
   function finishRun(win) {
     g.state = win ? 'win' : 'dead';
     g.banner = null; g.sub = null; g.dying = 0; g.slow = null;
-    G.save.clear();
-    G.save.record(win, g.floor);
+    recordResult(win);
     G.sfx(win ? 'win' : 'death');
-    G.ach.ev(win ? 'win' : 'death');
     g.stateT = 0;
     g.deathLine = G.pick(G.DEATH_LINES);
-    if (!win) { G.burst(g.player.x, g.player.y, '#35d0bd', 30, 260, 0.8, 4); g.shake = 16; }
+    if (!win) { G.burst(g.player.x, g.player.y, G.HEROES[g.player.hero].hood, 30, 260, 0.8, 4); g.shake = 16; }
     else G.playStory('ending', () => { g.state = 'win'; g.stateT = 0; });
   }
 
@@ -93,7 +104,13 @@
     g.runTime += dt;
     if (p.dropT > 0) {
       p.dropT -= dt;
-      if (p.dropT <= 0) { G.burst(p.x, p.y + 8, '#ffe2b8', 16, 180, 0.45, 3); g.effects.push({ type: 'ring', x: p.x, y: p.y + 6, rad: 70, t: 0, dur: 0.45, color: '#ffe2b8' }); g.shake = Math.max(g.shake, 5); G.sfx('dash'); }
+      if (p.dropT <= 0) {
+        p.landT = 0.24;
+        G.burst(p.x, p.y + 8, '#ffe2b8', 16, 180, 0.45, 3);
+        G.fx.seal(p.x, p.y + 6, p.evoColor || G.theme().accent, p.evoColor ? 112 : 68);
+        p.evoColor = null;
+        g.shake = Math.max(g.shake, 5); G.sfx('land');
+      }
     }
     if (g.dying > 0) { p.moving = false; p.beam = null; }
     else G.updatePlayer(dt);
@@ -108,14 +125,25 @@
     g.cam.x += (tx - g.cam.x) * k; g.cam.y += (ty - g.cam.y) * k;
     g.shake *= Math.pow(0.0015, dt);
     if (g.banner) g.banner.t -= dt;
-    if (g.winT > 0) { g.winT -= dt; if (g.winT <= 0) G.endRun(true); }
+    if (g.winT > 0 && !g.dying) {
+      recordResult(true);
+      g.winT -= dt; if (g.winT <= 0) G.endRun(true);
+    }
     if (!g.dying) G.save.auto(dt);
   }
+
+  G.pauseRun = function () {
+    if (g.state !== 'play' || g.dying > 0 || g.winT > 0) return false;
+    g.state = 'pause'; g.stateT = 0; g.bigMap = false;
+    g.player.beam = null; G.audio.stopBeam();
+    G.save.write();
+    return true;
+  };
 
   let lastState = '';
   G.update = function (dt) {
     const I = G.input;
-    if (g.state === 'menu' && ['menu', 'settings', 'ach', 'gallery'].indexOf(lastState) < 0) G.introT = 0;
+    if (g.state === 'menu' && ['menu', 'settings', 'ach', 'gallery', 'loadout'].indexOf(lastState) < 0) G.introT = 0;
     lastState = g.state;
     G.introT = (G.introT || 0) + dt;
     G.tickTrans(dt);
@@ -124,7 +152,6 @@
     G.updateMotion();
     G.updateTouch();
     g.time += dt; g.stateT += dt;
-    if (g.dungeon) G.prebake(g.dungeon);
     if (g.fade > 0 && (g.state !== 'perk' || g.perkMode === 'start')) g.fade = Math.max(0, g.fade - dt * 1.6);
     if (I.pressed.KeyM) G.toggleMute();
     if (g.toast) { g.toast.t -= dt; if (g.toast.t <= 0) g.toast = null; }
@@ -133,7 +160,8 @@
     if ((g.cfgT = (g.cfgT || 0) + dt) > 1) { g.cfgT = 0; G.save.syncCfg(); }
     switch (g.state) {
       case 'menu':
-        if (G.introT < 1.4 && (I.clicked || I.pressed.Enter || I.pressed.Space || G.nav.activate)) { G.introT = 1.5; I.clicked = false; G.nav.activate = false; }
+        if (I.pressed.KeyC) G.openLibrary('hero');
+        if (I.clicked || I.pressed.Enter || I.pressed.Space || G.nav.activate) G.introT = Math.max(G.introT, 1);
         break;
       case 'story':
         G.updateStory(dt);
@@ -141,13 +169,14 @@
       case 'settings':
       case 'ach':
       case 'gallery':
+      case 'loadout':
         if (I.pressed.Escape || G.nav.back) G.closeSub();
         break;
       case 'play': {
         if (g.cine) { G.updateCine(dt); break; }
-        if (I.pressed.Tab) g.bigMap = !g.bigMap;
-        if (g.bigMap && I.pressed.Escape) { g.bigMap = false; I.pressed.Escape = false; }
-        if (!g.dying && (I.pressed.Escape || I.pressed.KeyP)) { g.state = 'pause'; g.stateT = 0; g.bigMap = false; G.save.write(); break; }
+        if (g.bigMap && I.pressed.Escape) { g.bigMap = false; I.pressed.Escape = false; G.sfx('ui'); }
+        else if ((I.pressed.Escape || I.pressed.KeyP) && G.pauseRun()) { G.sfx('ui'); break; }
+        else if (I.pressed.Tab) { g.bigMap = !g.bigMap; G.sfx(g.bigMap ? 'map' : 'ui'); }
         let sdt = dt;
         if (g.slow && g.slow.t > 0) { g.slow.t -= dt; sdt = dt * g.slow.k; if (g.slow.t <= 0) g.slow = null; }
         updatePlay(sdt);
@@ -155,7 +184,7 @@
         break;
       }
       case 'pause':
-        if (I.pressed.Escape || I.pressed.KeyP || G.nav.back) g.state = 'play';
+        if (I.pressed.Escape || I.pressed.KeyP || G.nav.back) { g.state = 'play'; G.sfx('ui'); }
         break;
       case 'dead':
       case 'win':
@@ -174,6 +203,7 @@
     const sub = g.state === 'settings' || g.state === 'ach' || g.state === 'gallery';
     const dt = Math.min(0.05, Math.max(0, (G.frameDt || 0.016)));
     if (g.state === 'story') G.drawStory(ctx);
+    else if (g.state === 'loadout') G.drawLibrary(ctx);
     else if (g.state === 'menu' || (sub && g.back === 'menu')) {
       if (g.state === 'menu') G.drawMenu(ctx);
       else if (g.state === 'settings') G.drawSettings(ctx);
@@ -181,6 +211,7 @@
       else G.drawAchievements(ctx);
       G.warm(ctx);
     } else {
+      G.prebake(g.dungeon);
       G.drawWorld(ctx);
       if (g.cine) G.drawCine(ctx);
       else {
@@ -189,7 +220,7 @@
         G.drawFloorCard(ctx, g.state === 'play' ? dt : 0);
         G.drawTouch(ctx);
       }
-      if (g.flash > 0) { ctx.fillStyle = 'rgba(255,246,230,' + Math.min(1, g.flash).toFixed(3) + ')'; ctx.fillRect(0, 0, G.W, G.H); }
+      if (g.flash > 0 && !G.settings.reducedFx) { ctx.fillStyle = 'rgba(255,246,230,' + Math.min(1, g.flash).toFixed(3) + ')'; ctx.fillRect(0, 0, G.W, G.H); }
       if (g.fade > 0) { ctx.fillStyle = 'rgba(4,2,5,' + g.fade.toFixed(3) + ')'; ctx.fillRect(0, 0, G.W, G.H); }
       if (g.state === 'pause') G.drawPause(ctx);
       else if (g.state === 'perk') G.drawPerk(ctx);
@@ -228,8 +259,14 @@
     G.initStory();
     G.fit(canvas);
     window.addEventListener('resize', () => G.fit());
-    window.addEventListener('blur', () => { if (g.state === 'play') { g.state = 'pause'; g.stateT = 0; } });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && g.state === 'play') g.state = 'pause'; });
+    const loseFocus = () => {
+      G.input.keys = {}; G.input.down = false;
+      G.endFrameInput(); G.navEndFrame();
+      G.touch.move = G.touch.aim = null;
+      G.pauseRun();
+    };
+    window.addEventListener('blur', loseFocus);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) loseFocus(); });
     let last = performance.now();
     G.fps = 60;
     function frame(ts) {
@@ -239,7 +276,8 @@
       // 低帧率时拆成最多 3 个小步更新，游戏速度不会跟着变慢；只画一次
       dt = Math.min(dt, 0.15);
       if (!G.debug.manual) {
-        const n = Math.max(1, Math.ceil(dt / 0.05)), sdt = dt / n, I = G.input;
+        // 首次初始化音频可能占用一帧。菜单点击由 draw 消费，不在逻辑子步之间丢弃。
+        const n = g.state === 'play' ? Math.max(1, Math.ceil(dt / 0.05)) : 1, sdt = dt / n, I = G.input;
         for (let i = 0; i < n; i++) {
           G.frameDt = sdt; G.update(sdt);
           if (i < n - 1) { I.pressed = {}; I.clicked = false; I.wheel = 0; G.navEndFrame(); }

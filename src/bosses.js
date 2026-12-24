@@ -3,6 +3,7 @@
 (function () {
   const G = window.G;
   const TAU = Math.PI * 2;
+  const volleys = { boss1: 'emberVolley', boss2: 'voidVolley', boss3: 'heartVolley' };
 
   function ev(e, key, iv, dt) {
     e[key] += dt;
@@ -10,17 +11,28 @@
     return false;
   }
 
+  // 与造型上的扇形蓄力刻度共用间隔、角度和弹数。
+  function spread(e, dt, ang) {
+    const s = e.def.spread;
+    if (!ev(e, 'acc', s.interval, dt)) return;
+    const half = (s.count[e.phase] - 1) / 2;
+    for (let i = -half; i <= half; i++) G.eshoot(e.x, e.y, ang + i * s.step, s.speed, 12, { color: s.color });
+    e.n++;
+  }
+
   function bossAI(e, dt, g, p, d, ang) {
     const def = e.def, frac = e.hp / e.maxhp;
     if (e.tele !== 2) e.face = ang;
     const ph = frac > 0.66 ? 0 : frac > 0.33 ? 1 : 2;
     if (ph !== e.phase) {
-      e.phase = ph; e.atk = null; e.rest = 1.0; e.tele = 0; e.alpha = 1;
+      e.phase = ph; e.phaseStart = e.age;
+      e.atk = null; e.rest = 1.0; e.tele = 0; e.alpha = 1;
       g.banner = { text: ph === 1 ? '第二阶段' : '最终阶段', t: 1.4, small: true };
       const L = G.BOSS_LINES[e.type];
       if (L) G.say(L.phase[ph - 1]);
       g.shake = 12;
       G.sfx('phase');
+      G.fx.seal(e.x, e.y, def.color, ph === 2 ? 146 : 115);
       G.burst(e.x, e.y, def.color, 30, 300, 0.6, 4);
       g.ebullets.length = 0;
     }
@@ -36,31 +48,39 @@
       e.atk = e.lastAtk = nm;
       e.at = 0; e.acc = 0; e.acc2 = 0; e.n = 0; e.aimA = ang; e.tele = 0;
       e.spinDir = Math.random() < 0.5 ? -1 : 1;
+      if (nm === 'summon' || nm === 'brood') G.sfx('call', e);
     }
     e.at += dt;
-    if (def.atks[e.atk](e, dt, g, p, d, ang)) { e.atk = null; e.rest = def.rest[ph]; e.tele = 0; }
+    const atk = e.atk, tele = e.tele, count = g.ebullets.length;
+    if (def.atks[atk](e, dt, g, p, d, ang)) { e.atk = null; e.rest = def.rest[ph]; e.tele = 0; }
+    if (e.tele && !tele) G.sfx('warn', e);
+    // 冲撞和瞬移已有自己的声音。其余每轮只响一次，星雨从生成点而非 Boss 身上发声。
+    const first = g.ebullets[count];
+    if (first && atk !== 'charge' && atk !== 'blink') {
+      G.sfx(volleys[e.type], first);
+      if (atk === 'rain') G.fx.sparks(first.x, first.y, first.color, 5, 92);
+    }
   }
 
   // ---------- 第一层：熔炉守卫 ----------
   const warden = {
     name: '熔炉守卫', boss: true, hp: 1300, r: 30, touch: 18, color: '#ff7a3a', drift: 45,
+    spread: { interval: 0.55, count: [5, 7, 7], step: 0.2, speed: 225, color: '#ff9a4a', rounds: 4 },
     rest: [0.9, 0.7, 0.45],
     phases: [['fan', 'ring'], ['fan', 'spiral', 'charge', 'ring'], ['spiral', 'charge', 'ring', 'summon', 'fan']],
     atks: {
       fan(e, dt, g, p, d, ang) {
         G.seek(e, p.x, p.y, 55, dt);
-        if (ev(e, 'acc', 0.55, dt)) {
-          const n = e.phase ? 7 : 5;
-          for (let i = 0; i < n; i++) G.eshoot(e.x, e.y, ang + (i - (n - 1) / 2) * 0.2, 225, 12, { color: '#ff9a4a' });
-          G.sfx('eshoot');
-        }
+        spread(e, dt, ang);
         return e.at > 2.4;
       },
       ring(e, dt) {
-        e.tele = e.at < 0.5 ? 1 : 0;
+        // 首轮额外蓄力 0.5 秒，升调音贴着实际发射前的半秒播放。
+        e.tele = !e.n && e.at >= 0.45 ? 1 : 0;
         if (e.at > 0.5 && ev(e, 'acc', 0.45, dt)) {
+          e.tele = 0;
           G.ering(e.x, e.y, 18, 170, 12, e.n * 0.17, { color: '#ffb36a' });
-          e.n++; G.sfx('eshoot');
+          e.n++;
         }
         return e.n >= 2 + e.phase;
       },
@@ -79,10 +99,12 @@
           e.face = e.aimA;
         } else {
           e.tele = 0;
+          e.face = e.aimA;
           const hit = G.moveEntity(e, Math.cos(e.aimA) * 540 * dt, Math.sin(e.aimA) * 540 * dt);
           if (hit || e.at > 1.25) {
             G.ering(e.x, e.y, 14, 200, 12, Math.random(), { color: '#ffb36a' });
-            g.shake = 10; G.sfx('boom');
+            g.shake = 10; G.sfx('boom', e);
+            G.fx.sparks(e.x, e.y, '#ffba52', 18, 390);
             return true;
           }
         }
@@ -102,15 +124,25 @@
   // ---------- 第二层：虚空织者 ----------
   const weaver = {
     name: '虚空织者', boss: true, hp: 2000, r: 26, touch: 16, color: '#58c8ff', drift: 0,
+    spread: { interval: 0.32, count: [3, 3, 3], step: 0.11, speed: 330, color: '#8af4ff', rounds: 5 },
     rest: [0.8, 0.6, 0.4],
     phases: [['cross', 'gapring', 'blink'], ['cross', 'orbs', 'gapring', 'blink', 'volley'], ['cross', 'orbs', 'volley', 'gapring', 'blink']],
     atks: {
-      blink(e, dt, g) {
+      blink(e, dt, g, p) {
         if (e.at < 0.3) e.alpha = 1 - e.at / 0.3;
         else if (!e.n) {
           e.n = 1;
-          const s = G.randomSpot(g.active || g.room, 170);
-          e.x = s.x; e.y = s.y;
+          const room = g.active || g.room, min = p.r + e.r + 8;
+          const safe = s => Math.hypot(s.x - p.x, s.y - p.y) >= min && !G.collides(s.x, s.y, e.r);
+          let s = G.randomSpot(room, 170, e.r);
+          // 随机采样失败时会退回房心；不可因此隐身贴脸，改选较近的空位。
+          if (!safe(s)) s = G.randomSpot(room, min, e.r);
+          if (safe(s) && (s.x !== e.x || s.y !== e.y)) {
+            G.fx.seal(e.x, e.y, '#58c8ff', 46);
+            e.x = s.x; e.y = s.y; e.warped = true;
+          }
+          G.sfx('blink', e);
+          G.fx.seal(e.x, e.y, '#9ae0ff', 63);
           G.burst(e.x, e.y, '#9ae0ff', 14, 200, 0.4, 3);
           if (e.phase >= 1) G.ering(e.x, e.y, 12, 190, 11, Math.random(), { color: '#8ad6ff' });
           if (e.phase === 2) for (let i = 0; i < 2; i++) G.spawnEnemy('mite', e.x + G.rand(-30, 30), e.y + G.rand(-30, 30), 0.4);
@@ -127,14 +159,16 @@
         return e.at > 3.1;
       },
       gapring(e, dt, g, p, d, ang) {
+        e.tele = !e.n && e.at >= 0.2 ? 1 : 0;
         if (ev(e, 'acc', 0.7, dt)) {
+          e.tele = 0;
           const n = 30, gap = Math.round(((ang % TAU + TAU) % TAU) / TAU * n) + G.randi(-2, 2);
           for (let i = 0; i < n; i++) {
             const k = ((i - gap) % n + n) % n;
             if (k <= 1 || k >= n - 1 || (k >= 14 && k <= 16)) continue;
             G.eshoot(e.x, e.y, i * TAU / n, 135, 11, { color: '#b49bff' });
           }
-          e.n++; G.sfx('eshoot');
+          e.n++;
         }
         return e.n >= 3 + (e.phase ? 1 : 0);
       },
@@ -143,16 +177,12 @@
           e.n = 1;
           const k = e.phase === 2 ? 5 : 3;
           for (let i = 0; i < k; i++) G.eshoot(e.x, e.y, i * TAU / k + Math.random(), 150, 13, { color: '#ff7ad1', r: 8, homing: 1.7, life: 4.5 });
-          G.sfx('eshoot');
         }
         return e.at > 1.3;
       },
       volley(e, dt, g, p, d, ang) {
-        if (ev(e, 'acc', 0.32, dt)) {
-          for (let i = -1; i <= 1; i++) G.eshoot(e.x, e.y, ang + i * 0.11, 330, 12, { color: '#8af4ff' });
-          e.n++; G.sfx('eshoot');
-        }
-        return e.n >= 5;
+        spread(e, dt, ang);
+        return e.n >= e.def.spread.rounds;
       }
     },
     ai: bossAI
@@ -182,21 +212,28 @@
         return e.at > 3.2;
       },
       nova(e, dt) {
-        e.tele = e.at < 0.5 ? 1 : 0;
+        e.tele = !e.n && e.at >= 0.5 ? 1 : 0;
         if (e.at > 0.5 && ev(e, 'acc', 0.5, dt)) {
+          e.tele = 0;
           G.ering(e.x, e.y, 24, 125 + e.n * 22, 12, e.n % 2 ? TAU / 48 : 0, { color: '#ffb36a' });
-          e.n++; G.sfx('eshoot');
+          e.n++;
         }
         return e.n >= 3 + e.phase;
       },
       lance(e, dt, g, p, d, ang) {
-        const t = e.at % 1.1;
-        if (t < 0.5) { e.tele = 2; e.aimA = ang; e.face = ang; e.acc = 0; }
+        const t = e.at % 1.1, end = 1.1 * (2 + e.phase);
+        // 低帧率时可能恰好落在整轮终点，不再为不存在的下一轮预警。
+        if (t < 0.5) { e.tele = e.at < end ? 2 : 0; e.aimA = ang; e.face = ang; e.acc = 0; e.n = 0; }
         else {
-          e.tele = 0;
-          if (ev(e, 'acc', 0.05, dt)) { G.eshoot(e.x, e.y, e.aimA + G.rand(-0.04, 0.04), 440, 13, { color: '#fff08a' }); G.sfx('eshoot'); }
+          // 只有停止追踪后才显示锁定，首发前保留指示线；发射期间眼睛不再追人。
+          e.face = e.aimA;
+          if (ev(e, 'acc', 0.05, dt)) {
+            G.eshoot(e.x, e.y, e.aimA + G.rand(-0.04, 0.04), 440, 13, { color: '#fff08a' });
+            e.n++;
+          }
+          e.tele = e.n ? 0 : 2;
         }
-        return e.at > 1.1 * (2 + e.phase);
+        return e.at > end;
       },
       brood(e, dt) {
         if (!e.n) {
@@ -242,9 +279,10 @@
     g.ebullets.length = 0;
     for (const o of g.enemies) if (o !== e && !o.dead) { o.dead = true; G.burst(o.x, o.y, o.def.color, 8, 160, 0.4, 3); }
     g.shake = 18;
-    G.sfx('boom');
+    G.sfx('collapse', e);
     // 击破演出：慢动作、白闪、三重冲击波
-    g.slow = { t: 1.2, k: 0.22 }; g.flash = 0.85; g.sub = null;
+    g.slow = { t: 1.2, k: 0.22 }; g.flash = 0.36; g.sub = null;
+    G.fx.seal(e.x, e.y, e.def.color, 188);
     g.effects.push({ type: 'boom', x: e.x, y: e.y, rad: 160, t: 0, dur: 0.6, color: e.def.color });
     for (let i = 0; i < 3; i++) g.effects.push({ type: 'ring', x: e.x, y: e.y, rad: 160 + i * 110, t: -i * 0.12, dur: 0.8 + i * 0.15, color: i === 1 ? '#ffffff' : e.def.color });
     G.burst(e.x, e.y, '#ffffff', 30, 420, 0.9, 3);
@@ -252,6 +290,7 @@
     for (let i = 0; i < 5; i++) G.dropPickup('energy', e.x, e.y, 15);
     G.dropPickup('health', e.x, e.y, 30);
     room.cleared = true; room.locked = false; g.active = null;
+    G.fx.doors(room, false);
     if (g.floor >= G.MAX_FLOOR) { g.winT = 2.6; g.banner = { text: '烬渊归于沉寂', t: 2.6 }; }
     else {
       g.items.push({ kind: 'portal', x: room.cx, y: room.cy, price: 0 });

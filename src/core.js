@@ -59,6 +59,7 @@
       setMouse(e);
       G.audio.unlock();
       if (G.nav) G.nav.active = false;
+      if (e.button === 0 && G.settingsClick(input.mx, input.my)) return;
       if (e.button === 0 && G.hudClick && G.hudClick(input.mx, input.my)) return;
       if (e.button === 0) { input.down = true; input.clicked = true; }
     });

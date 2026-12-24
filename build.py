@@ -1,5 +1,6 @@
 # 把 index.html、src/ 下的脚本和 assets/fonts 下的字体合并成一个可独立分发的单文件：烬渊.html
 # 用法：python build.py
+import argparse
 import base64, io, os, re
 
 D = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +22,10 @@ def inline_css(m):
 out, n = re.subn(r'<script src="([^"]+)"></script>', inline_js, html)
 out, m = re.subn(r'<link rel="stylesheet" href="([^"]+)">', inline_css, out)
 assert 'src="' not in out and 'href="' not in out, '仍有外部引用'
-dst = os.path.join(D, '烬渊.html')
-io.open(dst, 'w', encoding='utf8', newline='\n').write(out)
-print('ok: %d scripts, %d stylesheets inlined, %.0f KB' % (n, m, os.path.getsize(dst) / 1024))
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='生成烬渊单文件')
+    parser.add_argument('--output', default=os.path.join(D, '烬渊.html'))
+    dst = parser.parse_args().output
+    with io.open(dst, 'w', encoding='utf8', newline='\n') as file:
+        file.write(out)
+    print('ok: %d scripts, %d stylesheets inlined, %.0f KB' % (n, m, os.path.getsize(dst) / 1024))

@@ -7,12 +7,21 @@
     move: null, aim: null, aimAng: 0, mvx: 0, mvy: 0
   };
   const BTN = {
+    skill: { get x() { return G.W - 270; }, y: 365, r: 32 },
     dash: { get x() { return G.W - 270; }, y: 540, r: 36 },
     use: { get x() { return G.W - 270; }, y: 450, r: 30 },
     pause: { get x() { return G.W - 196; }, y: 34, r: 19 }
   };
   const inBtn = (b, x, y) => Math.hypot(x - b.x, y - b.y) <= b.r + 8;
   const inWeapons = (x, y) => x > G.W - 210 && y > 478;
+  T.covers = function (x, y, margin, near) {
+    for (const b of [BTN.pause, BTN.dash, BTN.skill, near && BTN.use]) {
+      if (b && Math.hypot(x - b.x, y - b.y) < b.r + margin + 2) return true;
+    }
+    // 摇杆会跟随首次按下的位置，外圈半径 58，推到底时摇杆末端距中心 70。
+    return Math.hypot(x - (T.move?.ox ?? 150), y - (T.move?.oy ?? 400)) < (T.move ? 70 : 54) + margin ||
+      Math.hypot(x - (T.aim?.ox ?? G.W - 110), y - (T.aim?.oy ?? 400)) < (T.aim ? 70 : 54) + margin;
+  };
 
   G.initTouch = function (canvas) {
     const I = G.input;
@@ -27,11 +36,13 @@
       for (const t of e.changedTouches) {
         const p = pos(t), g = G.game;
         if (g.state === 'play' && g.bigMap) { if (!G.mapTeleport(p.x, p.y)) g.bigMap = false; continue; }
-        if (g.state === 'play' && T.on && p.x > G.W - 170 && p.y < 128 && !inBtn(BTN.pause, p.x, p.y)) { g.bigMap = true; G.sfx('ui'); continue; }
+        if (g.state === 'play' && T.on && p.x > G.W - 170 && p.y < 128 && !inBtn(BTN.pause, p.x, p.y)) { g.bigMap = true; G.sfx('map'); continue; }
+        if (G.settingsClick(p.x, p.y)) { I.mx = p.x; I.my = p.y; continue; }
         if (g.state !== 'play') { I.mx = p.x; I.my = p.y; I.clicked = true; continue; }
         // 选了电脑端却在触屏上玩：把触摸当作鼠标
         if (!T.on) { I.mx = p.x; I.my = p.y; I.down = true; continue; }
         if (inBtn(BTN.pause, p.x, p.y)) I.pressed.Escape = true;
+        else if (inBtn(BTN.skill, p.x, p.y)) I.pressed.KeyF = true;
         else if (inBtn(BTN.dash, p.x, p.y)) I.pressed.Space = true;
         else if (g.player.near && inBtn(BTN.use, p.x, p.y)) I.pressed.KeyE = true;
         else if (inWeapons(p.x, p.y)) I.pressed.KeyQ = true;
@@ -106,12 +117,14 @@
 
   G.drawTouch = function (ctx) {
     const g = G.game, p = g.player;
-    if (!T.on || g.state !== 'play') return;
+    if (!T.on || g.state !== 'play' || g.bigMap) return;
     if (T.move) stick(ctx, T.move, '#3ff0da');
     else { ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 2; ctx.setLineDash([6, 8]); ctx.beginPath(); ctx.arc(150, 400, 54, 0, TAU); ctx.stroke(); ctx.setLineDash([]); G.text(ctx, G.motion.status === 'ok' ? '倾斜移动' : '移动', 150, 400, 13, 'rgba(255,255,255,0.3)', 'center'); }
     if (T.aim) stick(ctx, T.aim, '#ffb05a');
     else { ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 2; ctx.setLineDash([6, 8]); ctx.beginPath(); ctx.arc(G.W - 110, 400, 54, 0, TAU); ctx.stroke(); ctx.setLineDash([]); G.text(ctx, '射击', G.W - 110, 400, 13, 'rgba(255,255,255,0.3)', 'center'); }
     button(ctx, BTN.dash, '#闪', '#3ff0da', G.clamp(1 - p.dashCd / p.stats.dashCd, 0, 1));
+    button(ctx, BTN.skill, p.skillCd > 0 ? String(Math.ceil(p.skillCd)) : '技',
+      G.SKILLS[p.skill].color, G.clamp(1 - p.skillCd / G.skillDelay(p), 0, 1));
     if (p.near) button(ctx, BTN.use, 'E', '#ffb05a', 1);
     const b = BTN.pause;
     ctx.fillStyle = 'rgba(12,9,14,0.6)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();

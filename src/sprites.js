@@ -10,30 +10,50 @@
   function circ(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); }
   function ell(ctx, x, y, rx, ry, rot) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot || 0, 0, TAU); }
   function dot(ctx, x, y, r, col) { ctx.fillStyle = col; circ(ctx, x, y, r); ctx.fill(); }
-  const C = (e, hex) => (e.flash > 0 ? '#ffffff' : hex);
+  const C = (e, hex) => e.flash > 0 ? G.shade(hex, G.settings.reducedFx ? 0.23 : 0.63) : hex;
   G.ink = ink;
 
   // ---------- 玩家：戴兜帽的提灯旅人 ----------
   G.drawPlayerSprite = function (ctx, p, g) {
     const ax = Math.cos(p.aim), ay = Math.sin(p.aim);
-    const bob = p.moving ? Math.sin(p.walk) * 1.4 : Math.sin(g.time * 2.6) * 0.7;
-    const body = p.hurtFlash > 0 ? '#ffffff' : '#34c7b5';
+    const hero = G.HEROES[p.hero || 'keeper'];
+    const motion = G.settings.reducedFx ? .3 : 1;
+    const cast = Math.sin(Math.PI * p.castT / .42) * motion;
+    const land = Math.sin(Math.PI * p.landT / .24) * motion;
+    const bob = (p.moving ? Math.sin(p.walk) * 1.4 : Math.sin(g.time * 2.6) * .7) - cast * 5;
+    const hurt = p.hurtFlash > 0.12, body = hurt ? p.lostHp ? '#ff928e' : '#86deff' : hero.hood;
     ctx.save();
     ctx.translate(p.x, p.y);
+    ctx.scale(1 + .16 * land, 1 - .19 * land);
+    if (p.castT > 0) {
+      ctx.strokeStyle = G.SKILLS[p.skill].color; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(0, 9, 13 + 8 * cast, 5 + 4 * cast, 0, 0, TAU); ctx.stroke();
+      dot(ctx, -ax * 12, bob - 9, 2 + cast * 2, ctx.strokeStyle);
+    }
     if (p.dashT > 0) { const a = Math.atan2(p.dvy, p.dvx); ctx.rotate(a); ctx.scale(1.25, 0.8); ctx.rotate(-a); }
     // 脚
     const st = p.moving ? Math.sin(p.walk) * 3 : 0;
     ctx.fillStyle = OUT; ell(ctx, -4, 11 + st * 0.4, 3.4, 2.4); ctx.fill(); ell(ctx, 4, 11 - st * 0.4, 3.4, 2.4); ctx.fill();
     // 披风随移动向后飘
-    const cx = -p.capeX, cy = -p.capeY;
+    const cx = -p.capeX + Math.sin(g.time * 8) * cast * 4, cy = -p.capeY - cast * 5;
     ctx.beginPath(); ctx.moveTo(-8, -1 + bob); ctx.quadraticCurveTo(-11 + cx * 0.5, 7 + cy * 0.5, -7 + cx, 13 + cy);
     ctx.lineTo(-2 + cx, 10 + cy); ctx.lineTo(2 + cx, 14 + cy); ctx.lineTo(7 + cx, 11 + cy);
-    ctx.quadraticCurveTo(11 + cx * 0.5, 7 + cy * 0.5, 8, -1 + bob); ctx.closePath(); ink(ctx, '#c9482e');
+    ctx.quadraticCurveTo(11 + cx * 0.5, 7 + cy * 0.5, 8, -1 + bob); ctx.closePath(); ink(ctx, hero.cape);
+    if (p.hero === 'dawn' || p.hero === 'dusk') {
+      ell(ctx, 0, bob - 13, 9, 2.8, -.2); ctx.strokeStyle = hero.trim; ctx.lineWidth = 1.6; ctx.stroke();
+    } else if (p.hero && p.hero !== 'keeper') {
+      const tall = p.hero === 'fox' || p.hero === 'briar' || p.hero === 'volt';
+      for (const side of [-1, 1]) {
+        ctx.save(); ctx.translate(6 * side, bob - 6); ctx.scale(side, 1);
+        ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(tall ? 4 : 10, tall ? -10 : -5);
+        ctx.lineTo(5, 4); ctx.closePath(); ink(ctx, hero.trim, 1.3); ctx.restore();
+      }
+    }
     // 身体与兜帽
     circ(ctx, 0, bob, 10.5); ink(ctx, body);
     ctx.fillStyle = 'rgba(255,255,255,0.22)'; ell(ctx, -3, bob - 5, 5, 2.6, -0.4); ctx.fill();
     ctx.beginPath(); ctx.arc(0, bob, 10.5, Math.PI * 1.02, Math.PI * 1.98); ctx.quadraticCurveTo(0, bob - 4, -10.5, bob - 0.5); ctx.closePath();
-    ctx.fillStyle = p.hurtFlash > 0 ? '#ffffff' : '#1e8277'; ctx.fill();
+    ctx.fillStyle = hurt ? p.lostHp ? '#d54c55' : '#3d9fde' : hero.cape; ctx.fill();
     // 面部暗影与发光双眼
     ctx.fillStyle = '#0b1f1d'; ell(ctx, ax * 3.5, bob + ay * 3.2 + 0.5, 6.2, 5.2); ctx.fill();
     const blink = (g.time * 0.35 + 0.1) % 1 < 0.03;
@@ -42,22 +62,59 @@
       dot(ctx, ax * 5 + ay * 2.4, bob + ay * 4.4 - ax * 2.4 + 0.5, 1.5, '#ffeeb0');
     }
     // 围巾
-    ctx.strokeStyle = '#ff8a3c'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    ctx.strokeStyle = hero.trim; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(0, bob + 1, 9, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke(); ctx.lineCap = 'butt';
     // 武器与握持的手
     ctx.translate(0, bob);
-    ctx.rotate(p.aim);
+    const swing = p.swingT > 0 ? Math.sin(TAU * p.swingT / .22) : 0;
+    ctx.rotate((p.swingT > 0 ? p.swingAim : p.aim) + swing * motion);
     if (ax < 0) ctx.scale(1, -1);
+    ctx.rotate(Math.sin(Math.PI * p.swapT / .23) * 1.45 * motion - cast * .8);
     ctx.translate(8 - p.recoil * 4, 4);
     G.drawWeapon(ctx, p.weapons[p.cur], 1);
     dot(ctx, 2, 1.5, 2.6, '#ffe2b8'); ctx.lineWidth = 1; ctx.strokeStyle = OUT; ctx.stroke();
     ctx.restore();
   };
 
+  // 只在蓄力末段亮出短刻度，不用长直线盖住其它弹幕。随敌人自身时钟停顿、减速。
+  function aimMarks(ctx, e, r, n, gap, k, color) {
+    if (!(k > 0)) return;
+    ctx.save(); ctx.rotate(e.face - (n - 1) * gap / 2);
+    ctx.globalAlpha *= 0.45 + 0.55 * k;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const len = 5 + 7 * k + (i === (n - 1) / 2 ? 4 : 0);
+      ctx.moveTo(r, -2.4); ctx.lineTo(r + len, 0);
+      ctx.lineTo(r, 2.4); ctx.lineTo(r + 2, 0); ctx.closePath();
+      ctx.rotate(gap);
+    }
+    ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.fillStyle = color; ctx.fill();
+    ctx.restore();
+  }
+  function spreadMarks(ctx, e) {
+    const s = e.def.spread;
+    if (e.n < s.rounds) aimMarks(ctx, e, 52, s.count[e.phase], s.step, e.acc / s.interval * 2 - 1, s.color);
+  }
+  function dashWake(ctx, e) {
+    if (G.settings.reducedFx) return;
+    const r = e.r;
+    ctx.save(); ctx.rotate(e.face);
+    for (const side of [-1, 1]) {
+      const length = r * (2.5 + 0.35 * Math.sin(e.age * 25 + side));
+      ctx.fillStyle = 'rgba(255,103,53,0.6)';
+      ctx.beginPath(); ctx.moveTo(0, side * r); ctx.lineTo(-length, side * r * 0.65);
+      ctx.lineTo(0, side * r * 0.38); ctx.fill();
+      ctx.fillStyle = '#ffda85'; ctx.fillRect(-length * 0.84, side * r * 0.72 - 0.8, length * 0.7, 1.6);
+    }
+    ctx.restore();
+  }
+
   // ---------- 普通敌人 ----------
   const DRAW = {
     lunger(ctx, e) {
       const c = C(e, '#ff6b4a'), d = C(e, '#b5381f');
+      if (e.state === 'dash') dashWake(ctx, e);
       ctx.rotate(e.face);
       if (e.state === 'wind') ctx.scale(0.8, 1.22); else if (e.state === 'dash') ctx.scale(1.28, 0.8);
       const wag = Math.sin(e.age * 11) * 4;
@@ -71,6 +128,7 @@
     },
     wick(ctx, e) {
       const c = C(e, '#f4d58a'), d = C(e, '#c79a48'), f = Math.sin(e.age * 13) * 1.5;
+      if (e.t < 0.35) aimMarks(ctx, e, 22, 1, 0, 1 - e.t / 0.35, '#ffcd70');
       ctx.beginPath(); ctx.moveTo(-9, 11); ctx.lineTo(-8, -5); ctx.quadraticCurveTo(0, -10, 8, -5); ctx.lineTo(9, 11); ctx.closePath(); ink(ctx, c);
       ctx.fillStyle = d; ctx.fillRect(-8, 6, 16, 4);
       ctx.fillStyle = C(e, '#fff3cf'); ctx.beginPath(); ctx.moveTo(-8, -4); ctx.quadraticCurveTo(-5, 3, -3, -3); ctx.quadraticCurveTo(0, 5, 3, -3); ctx.quadraticCurveTo(6, 2, 8, -4); ctx.quadraticCurveTo(0, -9, -8, -4); ctx.fill();
@@ -97,7 +155,7 @@
       }
     },
     fuse(ctx, e) {
-      const lit = e.state === 'fuse', blink = lit && Math.sin(e.age * 50) > 0;
+      const lit = e.state === 'fuse', blink = lit && !G.settings.reducedFx && Math.sin(e.age * 24) > 0;
       const c = blink ? '#ffffff' : C(e, '#ff8f2e'), r = 9.5 + (lit ? 3.5 : Math.sin(e.age * 10) * 0.8);
       ctx.rotate(e.face);
       ctx.strokeStyle = OUT; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
@@ -147,6 +205,8 @@
     // ---------- Boss ----------
     boss1(ctx, e) {
       const c = C(e, '#ff7a3a'), hot = e.tele ? '#ffffff' : '#ffd36a';
+      if (e.atk === 'fan') spreadMarks(ctx, e);
+      if (e.atk === 'charge' && e.at >= 0.65) dashWake(ctx, e);
       ctx.save(); ctx.rotate(e.age * 0.5);
       for (let i = 0; i < 8; i++) { ctx.rotate(TAU / 8); ctx.beginPath(); ctx.rect(27, -6, 10, 12); ink(ctx, C(e, '#6a3a22'), 2); }
       ctx.restore();
@@ -164,6 +224,7 @@
     },
     boss2(ctx, e) {
       const c = C(e, '#58c8ff');
+      if (e.atk === 'volley') spreadMarks(ctx, e);
       ctx.strokeStyle = G.rgba('#9ae0ff', 0.7); ctx.lineWidth = 2; ctx.lineCap = 'round';
       for (let i = 0; i < 6; i++) {
         const a = i * TAU / 6 + e.age * 0.4, w = Math.sin(e.age * 2.4 + i * 1.3) * 12;

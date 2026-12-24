@@ -11,7 +11,7 @@
     { id: 'boss3', api: 'ACH_BOSS_HEART', glyph: '心', color: '#d05bff', name: '渊心寂灭', desc: '击败烬渊之心，完成远征' },
     { id: 'untouched', api: 'ACH_UNTOUCHED', glyph: '净', color: '#8fb7ff', name: '毫发无伤', desc: '不受任何伤害击败一位守护者' },
     { id: 'speed', api: 'ACH_SPEEDRUN', glyph: '疾', color: '#fff27a', name: '疾行者', desc: '在 15 分钟内完成远征' },
-    { id: 'arsenal', api: 'ACH_ARSENAL', glyph: '械', color: '#c59bff', name: '军械库', desc: '累计持有过全部 8 种武器' },
+    { id: 'arsenal', api: 'ACH_ARSENAL', glyph: '械', color: '#c59bff', name: '军械库', desc: '累计持有过全部 17 种基础武器' },
     { id: 'rich', api: 'ACH_RICH', glyph: '财', color: '#ffd24a', name: '拾荒之王', desc: '同时持有 300 枚金币' },
     { id: 'shopper', api: 'ACH_SHOPPER', glyph: '商', color: '#5dff8a', name: '常客', desc: '在商店累计购买 10 次' },
     { id: 'chests', api: 'ACH_CHESTS', glyph: '箱', color: '#e7b24a', name: '寻宝人', desc: '累计打开 15 个宝箱' },
@@ -41,7 +41,7 @@
     A.unlocked[id] = Date.now();
     A.toasts.push({ a, t: 0 });
     store();
-    G.sfx('perk');
+    G.sfx('achieve');
     if (G.desktop && G.desktop.achieve) G.desktop.achieve(a.api);
   }
   A.unlock = unlock;
