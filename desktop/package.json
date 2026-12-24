@@ -1,7 +1,7 @@
 {
   "name": "jinyuan",
   "productName": "烬渊",
-  "version": "1.4.1",
+  "version": "1.6.0",
   "description": "烬渊 —— 原创俯视角地牢肉鸽射击游戏",
   "main": "main.js",
   "private": true,
@@ -10,7 +10,7 @@
     "pack": "node pack.js"
   },
   "devDependencies": {
-    "@electron/packager": "^18.3.6",
-    "electron": "^38.0.0"
+    "@electron/packager": "20.3.1",
+    "electron": "45.7.0"
   }
 }

@@ -26,6 +26,12 @@
   // ---------- 剧情播放器 ----------
   let cur = null;
   const CARD = 2.8, CROSS = 1.0;
+  // 按镜头时间触发，跳过镜头不预排后续声音，重绘叠化帧也不会重复发声。
+  const cues = {
+    descent: [0.48, 'wind'], ashsnow: [1.1, 'wind'], titlecard: [0.3, 'title'],
+    bell: [0.66, 'bell'], lampbell: [0.83, 'bell'], threads: [0.6, 'thread'], deep: [0.7, 'wind'],
+    handover: [1.12, 'thread'], ascend: [0.6, 'dawn'], dawn: [0.85, 'dawn'], lamp: [4.35, 'bell']
+  };
   const cps = () => (G.cjk() ? 20 : 46);
   G.playStory = function (id, done, force) {
     const g = G.game, set = G.settings.story;
@@ -43,7 +49,7 @@
     return 1 + Array.from(shotText(s)).length / cps() + 3.2;
   }
   function next() {
-    cur.prev = cur.i >= 0 ? { i: cur.i, t: cur.t } : null; cur.prevT = 0;
+    cur.prev = cur.i >= 0 ? { i: cur.i, t: cur.t } : null; cur.prevT = 0; cur.cued = false;
     cur.i++; cur.t = 0;
     if (cur.i >= cur.ch.shots.length) { cur.i--; cur.prev = null; cur.out = 0; }
   }
@@ -69,6 +75,8 @@
     if (cur.all < 0.4) adv = false;
     const s = cur.ch.shots[cur.i];
     if (cur.i < 0) { if (adv || cur.t > CARD) next(); return; }
+    const cue = cues[s.scene];
+    if (cue && !cur.cued && cur.t >= cue[0]) { G.sfx(cue[1]); cur.cued = true; }
     const typed = 0.9 + Array.from(shotText(s)).length / cps();
     if (adv) { if (shotText(s) && cur.t < typed) cur.t = typed; else next(); }
     else if (cur.t > shotDur(s)) next();
@@ -186,7 +194,8 @@
     if (e.spawnT > 0) e.spawnT -= dt;
     if (e.spawnT <= 0 && !c.landed) {
       c.landed = true; e.spawnT = 0;
-      G.burst(e.x, e.y, e.def.color, 40, 320, 0.8, 4); g.shake = 14; G.sfx('boom'); G.rumble(0.8, 0.5, 300);
+      G.burst(e.x, e.y, e.def.color, 40, 320, 0.8, 4); g.shake = 14; G.sfx('boom', e); G.rumble(0.8, 0.5, 300);
+      G.fx.seal(e.x, e.y, e.def.color, 135);
       g.effects.push({ type: 'ring', x: e.x, y: e.y, rad: 220, t: 0, dur: 0.7, color: e.def.color });
     }
     const p = g.player, f = ease(c.t / 0.9) * (1 - ease((c.t - c.dur + 0.8) / 0.8));
@@ -238,6 +247,7 @@
     if (!s) return;
     s.t += dt;
     if (s.t > s.dur) { g.sub = null; return; }
+    if (g.bigMap) return;
     const a = ease(s.t / 0.3) * (1 - ease((s.t - s.dur + 0.5) / 0.5)), y = G.H - 112;
     ctx.globalAlpha = a;
     const gr = ctx.createLinearGradient(G.W / 2 - 300, 0, G.W / 2 + 300, 0);
@@ -254,6 +264,7 @@
     f.t += dt;
     const t = f.t, D = 3.6;
     if (t > D) { g.floorCard = null; g.hintT0 = g.time; return; }
+    if (g.bigMap) return;
     const a = ease((t - 0.25) / 0.5) * (1 - ease((t - D + 0.7) / 0.7)), y = G.H * 0.2, th = G.THEMES[Math.min(f.n, 3) - 1];
     const lw = 240 * out3((t - 0.2) / 0.9);
     ctx.globalAlpha = a;

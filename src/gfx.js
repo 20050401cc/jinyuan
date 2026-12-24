@@ -29,6 +29,7 @@
     };
   }
 
+  G.prng = prng;
   G.THEMES = [
     { name: '灰烬矿道', floor: '#33291f', floorHi: '#41352a', wall: '#96724f', face: '#5e4532', roof: '#1f1712', void: '#090605', accent: '#ff9d4a', block: '#a06e3e', dark: '9,6,4', mote: '#ffb066' },
     { name: '霜蚀书库', floor: '#22323a', floorHi: '#2b3f49', wall: '#78aab8', face: '#3d6170', roof: '#131f26', void: '#04080b', accent: '#6fe0ff', block: '#8cc4d2', dark: '3,7,12', mote: '#bff3ff' },
@@ -76,15 +77,15 @@
   function floorTile(x, ox, oy, th, v, fi, r) {
     x.fillStyle = th.floor; x.fillRect(ox, oy, S, S);
     x.fillStyle = th.floorHi; x.fillRect(ox + 1, oy + 1, S - 2, S - 2);
-    noise(x, r, 46, ox + 1, oy + 1, S - 3, S - 2);
-    x.fillStyle = 'rgba(255,255,255,0.07)'; x.fillRect(ox + 1, oy + 1, S - 2, 1); x.fillRect(ox + 1, oy + 1, 1, S - 2);
-    x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(ox + 1, oy + S - 2, S - 2, 1); x.fillRect(ox + S - 2, oy + 1, 1, S - 2);
+    noise(x, r, 26, ox + 1, oy + 1, S - 3, S - 2);
+    x.fillStyle = 'rgba(255,255,255,0.038)'; x.fillRect(ox + 1, oy + 1, S - 2, 1); x.fillRect(ox + 1, oy + 1, 1, S - 2);
+    x.fillStyle = 'rgba(0,0,0,0.11)'; x.fillRect(ox + 1, oy + S - 2, S - 2, 1); x.fillRect(ox + S - 2, oy + 1, 1, S - 2);
     if (v === 3) {
       x.fillStyle = th.floor; x.fillRect(ox + 15, oy + 1, 2, S - 2); x.fillRect(ox + 1, oy + 15, S - 2, 2);
       x.fillStyle = 'rgba(255,255,255,0.05)'; x.fillRect(ox + 17, oy + 2, 1, S - 4); x.fillRect(ox + 2, oy + 17, S - 4, 1);
     } else if (v === 4) {
       let cx = ox + 4 + r() * 8, cy = oy + 3;
-      x.strokeStyle = 'rgba(0,0,0,0.5)'; x.lineWidth = 1; x.beginPath(); x.moveTo(cx, cy);
+      x.strokeStyle = 'rgba(0,0,0,0.28)'; x.lineWidth = 1; x.beginPath(); x.moveTo(cx, cy);
       for (let i = 0; i < 5; i++) { cx += r() * 8 - 2; cy += 4 + r() * 3; x.lineTo(cx, cy); }
       x.stroke();
     } else if (v === 5) {
@@ -172,8 +173,6 @@
     for (const r of d.rooms) {
       if (r.type === 'chest') d.decals.push({ kind: 'rug', x: r.cx, y: r.cy, w: 150, h: 96, color: '#ffc94a' });
       else if (r.type === 'shop') d.decals.push({ kind: 'rug', x: r.cx, y: r.cy + 6, w: 370, h: 110, color: '#5dff8a' });
-      else if (r.type === 'start') d.decals.push({ kind: 'sigil', x: r.cx, y: r.cy, r: 62 });
-      else if (r.type === 'boss') d.decals.push({ kind: 'sigil', x: r.cx, y: r.cy, r: 150 });
       const n = Math.floor(r.w * r.h / 16);
       for (let i = 0; i < n; i++) {
         d.decals.push({ kind: 'mark', v: G.randi(0, 3), seed: G.randi(1, 1e9), x: (r.x + 0.6 + Math.random() * (r.w - 1.2)) * S, y: (r.y + 0.6 + Math.random() * (r.h - 1.2)) * S });
@@ -200,20 +199,6 @@
       for (let px = x0 + 26; px < x0 + w - 16; px += 22) { x.beginPath(); x.moveTo(px, y0 + h / 2 - 7); x.lineTo(px + 6, y0 + h / 2); x.lineTo(px, y0 + h / 2 + 7); x.lineTo(px - 6, y0 + h / 2); x.closePath(); x.fill(); }
       x.fillStyle = G.rgba(dc.color, 0.4);
       for (let py = y0 + 3; py < y0 + h - 2; py += 6) { x.fillRect(x0 - 5, py, 5, 2); x.fillRect(x0 + w, py, 5, 2); }
-    } else if (dc.kind === 'sigil') {
-      const R = dc.r;
-      x.strokeStyle = G.rgba(th.accent, 0.34); x.lineWidth = 3;
-      x.beginPath(); x.arc(dc.x, dc.y, R, 0, TAU); x.stroke();
-      x.lineWidth = 1.5; x.beginPath(); x.arc(dc.x, dc.y, R * 0.82, 0, TAU); x.stroke();
-      x.strokeStyle = G.rgba(th.accent, 0.22);
-      x.beginPath();
-      for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + i * TAU / 6 * 2; const px = dc.x + Math.cos(a) * R * 0.8, py = dc.y + Math.sin(a) * R * 0.8; if (i) x.lineTo(px, py); else x.moveTo(px, py); }
-      x.stroke();
-      x.beginPath();
-      for (let i = 0; i <= 6; i++) { const a = Math.PI / 2 + i * TAU / 6 * 2; const px = dc.x + Math.cos(a) * R * 0.8, py = dc.y + Math.sin(a) * R * 0.8; if (i) x.lineTo(px, py); else x.moveTo(px, py); }
-      x.stroke();
-      x.strokeStyle = G.rgba(th.accent, 0.4); x.lineWidth = 2;
-      for (let i = 0; i < 24; i++) { const a = i * TAU / 24; x.beginPath(); x.moveTo(dc.x + Math.cos(a) * R * 0.86, dc.y + Math.sin(a) * R * 0.86); x.lineTo(dc.x + Math.cos(a) * R * 0.96, dc.y + Math.sin(a) * R * 0.96); x.stroke(); }
     } else {
       const r = prng(dc.seed);
       if (dc.v === 0) {
@@ -267,6 +252,7 @@
       if (dc.x < tx0 * S - 220 || dc.x > tx0 * S + CPX + 220 || dc.y < ty0 * S - 220 || dc.y > ty0 * S + CPX + 220) continue;
       drawDecal(x, dc, th, fi);
     }
+    G.bakeArena(x, d, th, tx0 * S, ty0 * S, CPX);
     // 第二遍：墙体、掩体与接触阴影
     for (let ty = ty0; ty < ty0 + CHUNK; ty++) for (let tx = tx0; tx < tx0 + CHUNK; tx++) {
       const t = at2(tx, ty), px = tx * S, py = ty * S;
@@ -286,13 +272,15 @@
           if (walk(at2(tx, ty - 1))) x.fillRect(px, py, S, 4);
           if (at2(tx, ty + 1) === T.WALL && (walk(at2(tx, ty + 2)) || at2(tx, ty + 2) === T.BLOCK)) { x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(px, py + S - 4, S, 4); }
         }
+        const face = walk(dn) ? 0 : walk(at2(tx - 1, ty)) ? 1 : walk(at2(tx, ty - 1)) ? 2 : walk(at2(tx + 1, ty)) ? 3 : -1;
+        if (face >= 0) G.bakeWall(x, fi, th, px, py, face, h);
       } else if (t === T.BLOCK) x.drawImage(at, 0, S * 2, S, S, px, py, S, S);
     }
     return c;
   }
 
-  // 每帧在后台烘焙一个分块，避免走到新区域时卡顿
-  G.prebake = function (d) {
+  const EMPTY = {};
+  function prepareChunks(d) {
     if (!d.bakeQ) {
       d.bakeQ = [];
       const st = d.start;
@@ -303,6 +291,10 @@
       }
       d.bakeQ.sort((a, b) => b[2] - a[2]);
     }
+  }
+  // 每帧在后台烘焙一个分块，避免走到新区域时卡顿
+  G.prebake = function (d) {
+    prepareChunks(d);
     while (d.bakeQ.length) {
       const q = d.bakeQ.pop(), key = q[0] + ',' + q[1];
       if (d.chunks[key]) continue;
@@ -310,15 +302,19 @@
       break;
     }
   };
-  const EMPTY = {};
-  // 换层时（黑屏转场下）先把出生点周围的分块烘焙好
-  G.prebakeNear = function (d, x, y) {
-    G.prebake(d);
-    const cx = Math.floor(x / CPX), cy = Math.floor(y / CPX);
-    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-      const key = (cx + ox) + ',' + (cy + oy);
-      if (!d.chunks[key] && cx + ox >= 0 && cy + oy >= 0) d.chunks[key] = bakeChunk(d, cx + ox, cy + oy);
+  function viewChunks(d, x, y, pad, ctx) {
+    const cx0 = Math.max(0, Math.floor((x - pad) / CPX)), cx1 = Math.min(Math.ceil(d.w / CHUNK) - 1, Math.floor((x + G.W + pad) / CPX));
+    const cy0 = Math.max(0, Math.floor((y - pad) / CPX)), cy1 = Math.min(Math.ceil(d.h / CHUNK) - 1, Math.floor((y + G.H + pad) / CPX));
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      const key = cx + ',' + cy;
+      const c = d.chunks[key] || (d.chunks[key] = bakeChunk(d, cx, cy));
+      if (ctx && c !== EMPTY) ctx.drawImage(c, cx * CPX, cy * CPX);
     }
+  }
+  // 换层和传送时预热实际视口，不为屏幕外的分块延长转场。
+  G.prebakeNear = function (d, x, y) {
+    prepareChunks(d);
+    viewChunks(d, x - G.W / 2, y - G.H / 2, S, null);
   };
   // 在主菜单期间分帧预热：三套瓦片图集、常用光晕贴图、光照画布
   let warmStep = 0;
@@ -331,30 +327,23 @@
     warmStep++;
   };
 
-  G.drawMap = function (ctx, g) {
-    const d = g.dungeon, cam = g.cam;
-    const cx0 = Math.max(0, Math.floor(cam.x / CPX)), cx1 = Math.min(Math.ceil(d.w / CHUNK) - 1, Math.floor((cam.x + G.W) / CPX));
-    const cy0 = Math.max(0, Math.floor(cam.y / CPX)), cy1 = Math.min(Math.ceil(d.h / CHUNK) - 1, Math.floor((cam.y + G.H) / CPX));
-    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
-      const key = cx + ',' + cy;
-      const c = d.chunks[key] || (d.chunks[key] = bakeChunk(d, cx, cy));
-      if (c !== EMPTY) ctx.drawImage(c, cx * CPX, cy * CPX);
-    }
+  G.drawMap = function (ctx, g, cam = g.cam) {
+    viewChunks(g.dungeon, cam.x, cam.y, 0, ctx);
   };
 
   // 锁住的门：两侧立柱 + 能量屏障
-  G.drawDoors = function (ctx, g, th) {
-    const d = g.dungeon, cam = g.cam;
+  G.drawDoors = function (ctx, g, th, cam = g.cam) {
+    const d = g.dungeon, weak = G.settings.reducedFx;
     for (const dr of d.doors) {
       const r = d.rooms[dr.owner];
       if (!r.locked) continue;
       const px = dr.tx * S, py = dr.ty * S;
       if (px < cam.x - S || px > cam.x + G.W || py < cam.y - S || py > cam.y + G.H) continue;
       ctx.fillStyle = '#120e14'; ctx.fillRect(px, py, S, S);
-      ctx.fillStyle = G.rgba(th.accent, 0.16 + Math.sin(g.time * 7 + dr.tx + dr.ty) * 0.06); ctx.fillRect(px, py, S, S);
+      ctx.fillStyle = G.rgba(th.accent, weak ? 0.16 : 0.16 + Math.sin(g.time * 7 + dr.tx + dr.ty) * 0.06); ctx.fillRect(px, py, S, S);
       const vert = d.tiles[dr.ty * d.w + dr.tx - 1] === T.DOOR || d.tiles[dr.ty * d.w + dr.tx + 1] === T.DOOR;
       for (let i = 0; i < 3; i++) {
-        const o = 5 + i * 11, fl = 0.75 + Math.sin(g.time * 14 + i * 2 + dr.tx) * 0.25;
+        const o = 5 + i * 11, fl = weak ? 0.75 : 0.75 + Math.sin(g.time * 14 + i * 2 + dr.tx) * 0.25;
         ctx.fillStyle = G.rgba(th.accent, fl);
         if (vert) ctx.fillRect(px + o - 2, py + 2, 4, S - 4); else ctx.fillRect(px + 2, py + o - 2, S - 4, 4);
         ctx.fillStyle = '#fff';
@@ -365,11 +354,12 @@
     }
   };
 
-  G.drawTorches = function (ctx, g, lit) {
-    const d = g.dungeon, cam = g.cam;
+  G.drawTorches = function (ctx, g, lit, cam = g.cam) {
+    const d = g.dungeon;
+    const fire = d.fi === 0 ? '#ff8a2a' : d.fi === 1 ? '#59d4ff' : '#ca6bff';
+    const core = d.fi === 0 ? '#fff0b0' : d.fi === 1 ? '#dfffff' : '#ffe2fb';
     for (const t of d.torches) {
       if (t.x < cam.x - 60 || t.x > cam.x + G.W + 60 || t.y < cam.y - 60 || t.y > cam.y + G.H + 60) continue;
-      const f = Math.sin(g.time * 11 + t.ph) * 0.5 + Math.sin(g.time * 23 + t.ph * 2) * 0.5;
       if (!lit) {
         if (t.brazier) {
           ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(t.x, t.y + 9, 12, 4, 0, 0, TAU); ctx.fill();
@@ -382,12 +372,21 @@
         }
         continue;
       }
+      const f = G.settings.reducedFx ? 0 : Math.sin(g.time * 11 + t.ph) * 0.5 + Math.sin(g.time * 23 + t.ph * 2) * 0.5;
       const fy = t.y - (t.brazier ? 8 : 5), s = t.brazier ? 1.5 : 1;
-      G.glow(ctx, '#ff9a3c', t.x, fy, (t.brazier ? 60 : 44) + f * 5, 0.5);
+      G.glow(ctx, fire, t.x, fy, (t.brazier ? 72 : 52) + f * 5, 0.51);
+      if (!G.settings.reducedFx) {
+        ctx.fillStyle = core;
+        for (let i = 0; i < 3; i++) {
+          const k = (g.time * (0.62 + i * 0.15) + t.ph + i * 0.41) % 1;
+          ctx.globalAlpha = (1 - k) * 0.87;
+          ctx.fillRect(t.x + Math.sin(k * 4 + i * 8 + t.ph) * (k * 7 + 3), fy - (4 + 28 * k) * s, 1.3, 2.4);
+        }
+      }
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = '#ff8a2a';
+      ctx.fillStyle = fire;
       ctx.beginPath(); ctx.moveTo(t.x - 4 * s, fy + 2); ctx.quadraticCurveTo(t.x - 5 * s, fy - 5 * s, t.x + f * 1.5, fy - (10 + f * 2) * s); ctx.quadraticCurveTo(t.x + 5 * s, fy - 5 * s, t.x + 4 * s, fy + 2); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#fff0b0';
+      ctx.fillStyle = core;
       ctx.beginPath(); ctx.ellipse(t.x, fy - 1, 1.8 * s, 3.4 * s, 0, 0, TAU); ctx.fill();
       ctx.globalCompositeOperation = 'lighter';
     }
@@ -397,7 +396,32 @@
   let lightC = null, lightX = null, mask = null;
   G.resetHooks.push(() => { lightC = null; });
   const masks = {};
-  G.drawLighting = function (ctx, g, th) {
+  let bulletCells = new Uint8Array(0);
+  const LIGHT_CELL = 78, BULLET_LIGHT = 54, FRIENDLY_LIGHT = 70;
+  function drawBulletLights(g, cam, add) {
+    if (!g.bullets.length && !g.ebullets.length) return;
+    // 重叠的地面光斑按固定世界格限流，不因震屏或弹数阈值突然改变。
+    // 弹体与预警不受影响，仍全部绘制。
+    const tx = Math.floor((cam.x - FRIENDLY_LIGHT) / LIGHT_CELL);
+    const ty = Math.floor((cam.y - FRIENDLY_LIGHT) / LIGHT_CELL);
+    const cols = Math.floor((cam.x + G.W + FRIENDLY_LIGHT) / LIGHT_CELL) - tx + 1;
+    const rows = Math.floor((cam.y + G.H + FRIENDLY_LIGHT) / LIGHT_CELL) - ty + 1;
+    if (bulletCells.length < cols * rows) bulletCells = new Uint8Array(cols * rows);
+    else bulletCells.fill(0);
+    const stamp = (list, r, a) => {
+      for (const b of list) {
+        const x = b.x - cam.x, y = b.y - cam.y;
+        if (x < -r || x >= G.W + r || y < -r || y >= G.H + r) continue;
+        const k = (Math.floor(b.y / LIGHT_CELL) - ty) * cols + Math.floor(b.x / LIGHT_CELL) - tx;
+        if (bulletCells[k]) continue;
+        bulletCells[k] = 1;
+        add(b.x, b.y, r, a);
+      }
+    };
+    stamp(g.bullets, FRIENDLY_LIGHT, 0.5);
+    stamp(g.ebullets, BULLET_LIGHT, 0.45);
+  }
+  G.drawLighting = function (ctx, g, th, cam = g.cam) {
     if (!lightC) {
       lightC = mk(G.W / 2, G.H / 2); lightX = lightC.getContext('2d');
       mask = mk(128, 128);
@@ -405,14 +429,14 @@
       gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       mx.fillStyle = gr; mx.fillRect(0, 0, 128, 128);
     }
-    const x = lightX, cam = g.cam, p = g.player, d = g.dungeon;
+    const x = lightX, p = g.player, d = g.dungeon, weak = G.settings.reducedFx;
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
     x.clearRect(0, 0, G.W / 2, G.H / 2);
-    x.fillStyle = 'rgba(' + th.dark + ',0.74)'; x.fillRect(0, 0, G.W / 2, G.H / 2);
+    x.fillStyle = 'rgba(' + th.dark + ',0.68)'; x.fillRect(0, 0, G.W / 2, G.H / 2);
     x.globalCompositeOperation = 'destination-out';
     const add = (wx, wy, r, a) => {
       const sx = (wx - cam.x) / 2, sy = (wy - cam.y) / 2, rr = r / 2;
-      if (sx < -rr || sy < -rr || sx > G.W / 2 + rr || sy > G.H / 2 + rr) return;
+      if (!(r > 0 && a > 0) || sx < -rr || sy < -rr || sx > G.W / 2 + rr || sy > G.H / 2 + rr) return;
       const q = Math.max(16, Math.round(r / 12) * 12);
       let m = masks[q];
       if (!m) { m = masks[q] = mk(q, q); m.getContext('2d').drawImage(mask, 0, 0, q, q); }
@@ -420,30 +444,49 @@
     };
     // 当前房间整体提亮，突出战斗区域
     const rm = G.roomAt(p.x, p.y, 0);
-    if (rm) { x.globalAlpha = 0.6; x.fillStyle = '#fff'; x.fillRect((rm.x * S - cam.x - S) / 2, (rm.y * S - cam.y - S) / 2, (rm.w + 2) * S / 2, (rm.h + 2) * S / 2); }
+    if (rm) {
+      x.globalAlpha = 0.6; x.fillStyle = '#fff';
+      G.chamfer(x, (rm.x * S - cam.x - S) / 2, (rm.y * S - cam.y - S) / 2, (rm.w + 2) * S / 2, (rm.h + 2) * S / 2, (rm.cut || 0) * S / 2);
+      x.fill();
+    }
     add(p.x, p.y, 330, 1);
-    for (const t of d.torches) add(t.x, t.y + 8, (t.brazier ? 250 : 190) + Math.sin(g.time * 11 + t.ph) * 10, 0.85);
+    for (const t of d.torches) {
+      const f = weak ? 0 : Math.sin(g.time * 11 + t.ph) * 10;
+      add(t.x, t.y - (t.brazier ? 8 : 5), (t.brazier ? 250 : 190) + f, 0.85);
+    }
     for (const it of g.items) add(it.x, it.y, it.kind === 'portal' ? 220 : 110, 0.7);
-    for (const b of g.bullets) add(b.x, b.y, 70, 0.5);
-    const eb = g.ebullets, step = eb.length > 300 ? 3 : eb.length > 120 ? 2 : 1;
-    for (let i = 0; i < eb.length; i += step) add(eb[i].x, eb[i].y, 54, 0.45);
     for (const e of g.enemies) if (e.def.boss) add(e.x, e.y, 260, 0.8);
-    for (const e of g.effects) if (e.type === 'boom') add(e.x, e.y, e.rad * 3.2, 1 - e.t / e.dur);
-    if (p.beam) { const b = p.beam; for (let k = 0; k <= 1; k += 0.125) add(b.x1 + (b.x2 - b.x1) * k, b.y1 + (b.y2 - b.y1) * k, 90, 0.5); }
+    if (!weak) {
+      drawBulletLights(g, cam, add);
+      for (const e of g.effects) {
+        if (e.type === 'boom') add(e.x, e.y, e.rad * 3.2, 1 - e.t / e.dur);
+        else if (e.type === 'flare' || e.type === 'seal' || e.type === 'slash') add(e.x, e.y, e.rad * 2.3, 0.72 * (1 - e.t / e.dur));
+      }
+      if (p.beam) { const b = p.beam; for (let k = 0; k <= 1; k += 0.125) add(b.x1 + (b.x2 - b.x1) * k, b.y1 + (b.y2 - b.y1) * k, 90, 0.5); }
+    }
     ctx.drawImage(lightC, 0, 0, G.W, G.H);
   };
 
   // 漂浮的尘埃 / 余烬（屏幕空间，带视差）
   G.drawMotes = function (ctx, g, th) {
-    const t = g.time;
+    const weak = G.settings.reducedFx, t = weak ? g.time * 0.5 : g.time;
+    const snow = g.floor === 2, ash = g.floor === 1;
     ctx.fillStyle = th.mote;
-    for (let i = 0; i < 40; i++) {
-      const par = 0.3 + (i % 5) * 0.12;
+    const count = weak ? 14 : g.active ? 30 : 50;
+    for (let i = 0; i < count; i++) {
+      const par = weak ? 0 : 0.3 + (i % 5) * 0.12;
       const x = (((i * 211.7 + Math.sin(t * 0.4 + i) * 30 + t * (6 + i % 7) - g.cam.x * par) % G.W) + G.W) % G.W;
-      const y = (((i * 97.3 - t * (10 + i % 9) - g.cam.y * par) % G.H) + G.H) % G.H;
+      const dy = snow ? t * (12 + i % 14) : ash ? -t * (10 + i % 13) : Math.cos(t * 0.8 + i) * 22 - t * 5;
+      const y = (((i * 97.3 + dy - g.cam.y * par) % G.H) + G.H) % G.H;
       const s = 1.5 + (i % 3);
-      ctx.globalAlpha = 0.14 + 0.2 * (0.5 + 0.5 * Math.sin(t * 2 + i * 1.7));
-      ctx.fillRect(x, y, s, s);
+      ctx.globalAlpha = weak ? 0.16 : 0.14 + 0.2 * (0.5 + 0.5 * Math.sin(t * 2 + i * 1.7));
+      if (ash) ctx.fillRect(x, y, s * 0.62, s * 1.45);
+      else if (snow) {
+        ctx.fillRect(x - s, y - 0.6, 2 * s, 1.2);
+        ctx.fillRect(x - 0.6, y - s, 1.2, 2 * s);
+      } else {
+        ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.62, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s * 0.62, y); ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
   };

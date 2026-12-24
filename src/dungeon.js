@@ -76,17 +76,25 @@
     const far = rooms.filter(r => r.type === 'combat').sort((a, b) => (Math.abs(b.gx - rooms[0].gx) + Math.abs(b.gy - rooms[0].gy)) - (Math.abs(a.gx - rooms[0].gx) + Math.abs(a.gy - rooms[0].gy)));
     if (far[0]) far[0].elite = true;
 
-    // 5. 确定尺寸并铺地板
+    // 5. 确定尺寸并铺地板。轮换柱廊、双翼、斜列和环场，避免连续两间掩体相同。
+    let plan = G.randi(0, 3);
     for (const r of rooms) {
       let sz = SIZE[r.type];
-      if (!sz) sz = [G.pick([13, 15, 17, 19]), G.pick([9, 11, 13])];
+      if (!sz) {
+        r.plan = plan++ % 4;
+        sz = r.elite ? [19, 13] : [G.pick([15, 17, 19]), G.pick([11, 13])];
+      }
       r.w = sz[0]; r.h = sz[1];
       r.ctx = r.gx * CW + 14; r.cty = r.gy * CH + 11;
       r.x = r.ctx - (r.w - 1) / 2; r.y = r.cty - (r.h - 1) / 2;
       r.cx = (r.ctx + 0.5) * G.TILE; r.cy = (r.cty + 0.5) * G.TILE;
       if (r.type === 'combat') r.waves = r.elite ? 2 : Math.random() < 0.35 + floor * 0.15 ? 2 : 1;
       if (r.type === 'start') { r.cleared = true; }
-      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) tiles[y * w + x] = T.FLOOR;
+      r.cut = r.type === 'combat' ? (r.elite ? 3 : [1, 0, 2, 3][r.plan]) : r.type === 'boss' ? 2 : 0;
+      for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
+        if (Math.min(x, r.w - 1 - x) + Math.min(y, r.h - 1 - y) < r.cut) continue;
+        tiles[(y + r.y) * w + x + r.x] = T.FLOOR;
+      }
     }
 
     // 6. 走廊与门
@@ -130,17 +138,20 @@
       }
     }
 
-    // 8. 战斗房内的掩体（左右对称，避开门的轴线）
+    // 8. 两条中心通道始终留出五格，掩体与墙之间至少隔一格。
     for (const r of rooms) {
       if (r.type !== 'combat') continue;
-      const cnt = G.randi(1, 3);
-      for (let i = 0; i < cnt; i++) {
-        const bx = G.randi(r.x + 2, r.ctx - 3), by = G.randi(r.y + 2, r.y + r.h - 3);
-        if (Math.abs(by - r.cty) <= 2) continue;
-        const tall = Math.random() < 0.4 && Math.abs(by + 1 - r.cty) > 2 && by + 1 <= r.y + r.h - 3;
-        for (const x of [bx, 2 * r.ctx - bx]) {
-          tiles[by * w + x] = T.BLOCK;
-          if (tall) tiles[(by + 1) * w + x] = T.BLOCK;
+      const dx = (r.w - 5) / 2, dy = (r.h - 5) / 2;
+      const block = (x, y) => { tiles[(r.cty + y) * w + r.ctx + x] = T.BLOCK; };
+      for (const s of [-1, 1]) {
+        if (r.plan === 0) { // 四柱
+          for (const k of [-1, 1]) block(s * (dx - 1), k * dy);
+        } else if (r.plan === 1) { // 两翼短墙
+          for (const k of [-1, 1]) { block(s * dx, k * 3); block(s * (dx - 1), k * 3); }
+        } else if (r.plan === 2) { // 斜向掩体
+          block(s * 3, s * dy); block(s * 4, s * dy); block(-s * dx, s * 3);
+        } else { // 环场留出中央大块空地
+          block(s * (dx - 1), -s * 3);
         }
       }
     }
@@ -197,12 +208,13 @@
     }
     return null;
   };
-  G.randomSpot = function (room, minDist) {
+  G.randomSpot = function (room, minDist, radius = 0) {
     const g = G.game, p = g.player, S = G.TILE;
     for (let i = 0; i < 60; i++) {
       const tx = G.randi(room.x + 1, room.x + room.w - 2), ty = G.randi(room.y + 1, room.y + room.h - 2);
       if (G.tileSolid(tx, ty)) continue;
       const x = (tx + 0.5) * S, y = (ty + 0.5) * S;
+      if (radius >= S / 2 && G.collides(x, y, radius)) continue;
       if (Math.hypot(x - p.x, y - p.y) >= minDist) return { x, y };
     }
     return { x: room.cx, y: room.cy };
@@ -217,6 +229,7 @@
   G.spawnWave = function (room) {
     const g = G.game, floor = g.floor;
     room.wave++;
+    if (room.wave > 1) G.sfx('wave');
     let budget = 6 + floor * 3 + G.randi(0, 3) + (room.wave - 1) * 2;
     let pool = POOLS[Math.min(floor, 3) - 1];
     if (room.gentle) { budget -= room.gentle === 1 ? 4 : 2; pool = ['lunger', 'lunger', 'mite', 'fuse', 'wick']; }
@@ -230,7 +243,7 @@
       const cnt = type === 'mite' ? 3 : 1;
       budget -= def.cost * cnt;
       for (let i = 0; i < cnt; i++) {
-        const s = G.randomSpot(room, 150);
+        const s = G.randomSpot(room, 150, def.r * (elite && type !== 'mite' ? 1.3 : 1));
         const e = G.spawnEnemy(type, s.x, s.y, 0.7 + Math.random() * 0.5);
         // 精英房最后一波：一只强化的精英怪
         if (elite && type !== 'mite') { elite = false; e.elite = true; e.hp = e.maxhp = e.hp * 3; e.r *= 1.3; }
@@ -242,6 +255,7 @@
     const g = G.game;
     room.cleared = true; room.locked = false; g.active = null;
     G.sfx('clear');
+    G.fx.doors(room, false);
     g.banner = { text: '区域已肃清', t: 1.6, small: true };
     const n = G.randi(2, 4);
     for (let i = 0; i < n; i++) G.dropPickup('energy', room.cx + G.rand(-40, 40), room.cy + G.rand(-40, 40), 12);
@@ -267,6 +281,7 @@
           r.ramp = done;
         }
         G.sfx('lock');
+        G.fx.doors(r, true);
         if (r.type === 'boss') G.spawnBoss(r); else G.spawnWave(r);
       }
     }
